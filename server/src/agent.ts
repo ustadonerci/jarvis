@@ -471,7 +471,7 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
     const ts = Date.now();
     const outs = await Promise.all(calls.map(c => Promise.race([
       runTool(c.function.name, c.function.arguments, log),
-      new Promise<string>(r => setTimeout(() => r(JSON.stringify({ hata: 'zaman aşımı: veri 20 sn içinde gelmedi' })), 20_000)),
+      new Promise<string>(r => setTimeout(() => r(JSON.stringify({ hata: 'zaman aşımı: veri 8 sn içinde gelmedi' })), 8_000)),
     ]).catch(e => JSON.stringify({ hata: String(e?.message || e).slice(0, 160) }))));
     console.log(`[zaman] brifing verileri (haber+hava+piyasa) · ${Date.now() - ts} ms`);
     // Veriler kullanıcı mesajının sonuna eklenir (araç mesajı değil): araç listesi gönderilmeden her sağlayıcı kabul eder
