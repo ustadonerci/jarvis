@@ -158,6 +158,8 @@ onRouteDown(() => {
 
 let brain = 'routellm';
 export const setBrainProvider = (id: string) => { brain = id === 'routellm' || findProvider(id) ? id : 'routellm'; };
+/** Anahtar ya da beyin değişince eski hata cezası kalkar: düzeltilmiş sağlayıcı dakikalarca atlanmasın */
+export function clearCooldowns(id?: string) { if (id) cooldown.delete(id); else cooldown.clear(); retriedAt.clear(); }
 /** İkinci beyin: ana beyin cevap veremezse ilk ona sorulur (sonra diğerleri). data/beyin2.json'da saklanır. */
 const BRAIN2_FILE = path.join(path.dirname(MODEL_FILE), 'beyin2.json');
 let brain2 = (() => { try { return String(JSON.parse(fs.readFileSync(BRAIN2_FILE, 'utf8')).id ?? ''); } catch { return ''; } })();
@@ -512,6 +514,7 @@ export async function runBrainTool(a: any): Promise<string> {
       return j({ ok: true, ikinci_beyin: p ? `${p.ad} · ${providerModel(p)}` : 'RouteLLM', not: 'Ana beyin cevap veremezse soru önce ikinci beyne gider.' });
     }
     setBrainProvider(id);
+    clearCooldowns(id);
     persistBrain(id);
     if (brain2 === id) setBrain2('');
     console.log(`[beyin] sohbetle seçildi: ${id}`);

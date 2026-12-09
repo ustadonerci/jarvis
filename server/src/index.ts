@@ -61,7 +61,7 @@ import { indicatorsRouter } from './indicators.js';
 import { tgWebRouter } from './telegramweb.js';
 import { financeRouter, initFinance } from './finance.js';
 import { exchangesRouter } from './exchanges.js';
-import { getBrainProvider, initialBrain, preferModel, providersRouter, setBrainProvider } from './providers.js';
+import { clearCooldowns, getBrainProvider, initialBrain, preferModel, providersRouter, setBrainProvider } from './providers.js';
 import { setRemoteAsk, type Kanal } from './remote.js';
 import { clearErrors, errorList, initErrors, logError } from './errors.js';
 import { approvalsRouter, initApprovals } from './approvals.js';
@@ -607,6 +607,8 @@ app.post('/api/keys', adminOnly, (req, res) => {
   if (!values || typeof values !== 'object') return res.status(400).json({ error: 'değer yok' });
   const n = saveKeys(values);
   console.log(`[ayarlar] ${n} anahtar güncellendi`);
+  // Yeni anahtar girildiyse eski hata cezası (dinlenme) kalkar; yoksa düzelen sağlayıcı dakikalarca kullanılmazdı
+  if (n > 0) clearCooldowns();
   // Modüller anahtarları açılışta okuyor: yeni değerler yeniden başlayınca geçerli olur.
   const restarting = n > 0 && restartServer();
   if (restarting) broadcast({ type: 'restarting' });
