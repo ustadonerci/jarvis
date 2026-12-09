@@ -507,6 +507,14 @@ export async function runJarvis(opts: RunOptions): Promise<JarvisReply> {
         round--;
         continue;
       }
+      // Brifingde veriler zaten çekildi ama model gerçek bir sahne üretmeden düştü (ör. yalnız açılış okundu):
+      // sessiz kalmak yerine yedek bir cevap verilir; haberler/hava/piyasa ekranda görünür.
+      const gercekSahne = emitted.some(s => s.ses !== BRIEF_OPENING);
+      if (isBrief && briefReady && !gercekSahne) {
+        console.warn(`[beyin] brifing cevabı alınamadı (${String((e as Error)?.message || e).slice(0, 120)}); veriler ekrana yazılıyor`);
+        enqueue({ ses: 'Gündem özetini şu an hazırlayamadım efendim. Topladığım haber, hava ve piyasa bilgilerini ekranda gösteriyorum.', gorsel: { tip: 'yok' } });
+        return finish(toolText.trim());
+      }
       throw e;
     }
     force = null;
