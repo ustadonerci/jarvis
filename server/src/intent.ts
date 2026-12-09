@@ -3,13 +3,16 @@
 // arama, YouTube, hafıza, kitaplık…) her zaman, diğer gruplar yalnızca soruda (ya da kısa bir onay/devam cevabında,
 // önceki mesajlarda) ilgili bir kelime geçerse gönderilir. Talimatların o gruplara ait bölümleri de aynı şekilde.
 
-export type Group = 'gundem' | 'fal' | 'medya' | 'ses' | 'satin' | 'finans' | 'mesaj' | 'eposta' | 'github' | 'ajan' | 'sistem' | 'otomasyon' | 'telefon' | 'sms' | 'sosyal' | 'android' | 'site' | 'yetenek' | 'mcp' | 'marka';
+export type Group = 'ekran' | 'ofis' | 'gundem' | 'fal' | 'medya' | 'ses' | 'satin' | 'finans' | 'mesaj' | 'eposta' | 'github' | 'ajan' | 'sistem' | 'otomasyon' | 'telefon' | 'sms' | 'sosyal' | 'android' | 'site' | 'yetenek' | 'mcp' | 'marka';
 
 const fold = (s: string) => s.toLocaleLowerCase('tr')
   .replace(/[çğıöşü]/g, c => ({ ç: 'c', ğ: 'g', ı: 'i', ö: 'o', ş: 's', ü: 'u' })[c] ?? c);
 
 // Kelimeler Türkçe karakterleri sadeleştirilmiş hâliyle (ç→c, ş→s…) ve kök olarak yazılır
 const RULES: [Group, RegExp][] = [
+  ['ekran', /(ekran|screenshot|ekran goruntu)/],
+  ['ofis', /(ofis|word|excel|powerpoint|docx|xlsx|pptx|\bpdf\b|belge|tablo|sunum)/],
+  ['finans', /(butce|harcama|masraf|gider)/],
   ['finans', /\b(borsa|hisse|bist|nasdaq|dolar|euro|avro|sterlin|doviz|(dolar|euro|avro|doviz) kuru|kurlar\b|altin|gumus|petrol|brent|kripto|bitcoin|btc|ethereum|eth|coin|portfoy|yatirim|fiyat|alarm|rsi|macd|teknik analiz|al(sam|ayim|mali)|sat(sam|ayim|mali)|thyao|aselsan|garanti|robot|alim ?satim|al-?sat|trading|trade|backtest|geriye donuk test|kagit (ustu|islem|mod)|binance|btcturk|okx|bitlo|bakiye|indikator|indicator|\bott\b|\bmost\b|pmax|alpha ?trend|tillson|\bt3\b|super ?trend|ut ?bot|squeeze|wave ?trend|ichimoku|bollinger|stokastik|stoch|parabolic|\bsar\b|\badx\b|\bhull\b|donchian|turtle|chandelier|\bobv\b|\bcci\b|\bmfi\b|williams|golden cross|ema ?(9|21|50|200)|strateji|derinli[gk]|kademe|sinyal|pozisyon|borsarobotu|abacus)/],
   ['mesaj', /(satis danisman|satış danışman|musteri karti|musteriler|teklif|whatsapp|watsap|vatsap|telegram|mesaj|yaz(ar misin|sana|in|di|dim|digim)|gonder|okunmamis|kim(ler)? (aradi|yazdi)|sohbet|geri al|herkesten sil|benden sil|duzelt|bana (gonder|at|yaz)|hatirlat|telefonuma|reklam grup|abonelik|kanallar|grup(lar|lardan)? (cik|temizle))/],
   ['eposta', /(e-?posta|\bmail|maillerim|gmail|outlook|gelen kutu|taslak|arsivle|cop kutu|abonelik(ten|lerden)? cik|spam|reklam (mail|e-?posta)|bulten)/],
@@ -22,7 +25,7 @@ const RULES: [Group, RegExp][] = [
   ['sosyal', /(youtube|youtu\.be|instagram|insta\b|tiktok|twitter|x\.com|takip|kanal|reels|shorts|video(yu|lari)? (ozetle|ac))/],
   ['android', /(telefonuma|telefonumdan|telefonumda|play store|google play|apk|android|uygulama(yi)? (yukle|indir|sil|kaldir))/],
   ['medya', /(resm(i|in)|resim|foto|gorsel(i|in)? (kirp|boyut|filtre|donustur)|boyutlandir|kirp|filtre|siyah beyaz|\.(jpe?g|png|webp|mp3|wav|m4a|mp4|mov|mkv|webm)\b|ses(i|ini)? (temizle|cikar)|gurultu|video(yu|nun)? (kes|kirp|sikistir|donustur)|gif|altyazi|ffmpeg|reels?\b|shorts|tiktok video|dikey video|video (yap|hazirla|olustur|uret|kurgula)|tarz rehber|paylas|youtube'?a (yukle|at)|instagram'?a (yukle|at)|videosu (yap|hazirla|olustur|uret))/],
-  ['ses', /(voicestudio|voice studio|ses(imi|ini)? (klonla|kopyala|degistir)|klon ses|ses klon|sesin(i)? (degistir|ayarla)|sesle konus|ses profil|ses modeli)/],
+  ['ses', /(voicestudio|voice studio|ses(imi|ini)? (klonla|kopyala|degistir)|klon ses|ses klon|sesin(i)? (degistir|ayarla)|sesle konus|ses profil|ses modeli|internetsiz|cevrimdisi|offline|piper|xtts|yerel ses)/],
   ['satin', /(satin al|satın al|abonelik|abone ol|hostinger|hosting|alan adi|domain|vps|siparis|odeme yap|paket al|fatura|yenile)/],
   ['site', /(site(yi|sini)? (indir|arsivle|kaydet)|web sitesi(ni)? (indir|kaydet))/],
   ['yetenek', /(yetenek|beceri|skill|is akisi|workflow|repo|github\.com|ogren|seo|reklam|pazarlama|icerik|post|kampanya|tasarim|logo|marka|kurgu|montaj|senaryo|metin yaz|baslik yaz|analiz et|hazirla|olustur)/],
