@@ -69,8 +69,15 @@ export async function getState(): Promise<AppState> {
 
 /** image: kamera/fotoğraf (data URL). Cevap SSE ile sahne sahne gelir. */
 export async function sendChat(text: string, device: Device, image?: string) {
-  const r = await fetch('/api/chat', { method: 'POST', headers: headers(), body: JSON.stringify({ text, device, client: clientId, image }) });
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'hata');
+  // Sunucu bir cevabı hazırlarken yeni istek 409 döner (ör. Jarvis konuşurken söze girildi). Önceki cevap bitene kadar
+  // kısa aralıklarla yeniden denenir; böylece söylenen soru kaybolmaz. Sunucuda iptal yolu yoktur.
+  const bitis = Date.now() + 60_000;
+  for (;;) {
+    const r = await fetch('/api/chat', { method: 'POST', headers: headers(), body: JSON.stringify({ text, device, client: clientId, image }) });
+    if (r.status === 409 && Date.now() < bitis) { await new Promise(res => setTimeout(res, 700)); continue; }
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'hata');
+    return;
+  }
 }
 
 export interface ElevenUsage { used: number; limit: number; resetAt: string | null; tier: string }

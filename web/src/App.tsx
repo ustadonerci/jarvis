@@ -50,7 +50,7 @@ import { emitCamera, getCameras, getRole, isCameraEvent, onCamera, setRole, togg
 import { type ElevenUsage, clearConversation, cloneVoice, uploadFile, detectDevice, getDashboard, getHealth, getState, getVoices, metric, postAttention, postSleep, postWake, previewUrl, saveDevice, saveSettings, sendChat, setPhotoMode, stt, subscribe, token, clientId } from './lib/api';
 import { startClapListener, type ClapListener } from './lib/clap';
 import { shrinkImage } from './lib/image';
-import { clearMicSwitch, findWorkingMic, lastMicSwitch, micBoostOn, micInfo, recorderSupported, setMicBoost, startRecording, suspiciousMic, warmMic } from './lib/recorder';
+import { clearMicSwitch, findWorkingMic, lastMicSwitch, micBoostOn, micConstraints, micInfo, recorderSupported, setMicBoost, startRecording, suspiciousMic, warmMic } from './lib/recorder';
 import { MicTest, SpeakerSettings } from './components/MicTest';
 import { OfflineVoice } from './components/OfflineVoice';
 import { XttsSettings } from './components/XttsSettings';
@@ -67,7 +67,8 @@ import { TgChannelSettings } from './components/TgChannels';
 import { IndicatorSettings } from './components/Indicators';
 import { Markdown } from './lib/markdown';
 import { createRecognizer, speechRecognitionSupported, voice } from './lib/speech';
-import { Conversation, classify, type ConvState } from './lib/conversation';
+import { Conversation, classify, isEcho, type ConvState } from './lib/conversation';
+import { KesmeDedektoru, HASSASIYET_ETIKET, type Hassasiyet } from './lib/kesme';
 import { ConvDiagnostics } from './components/ConvDiagnostics';
 import { LiveVoice, type LiveEvent } from './lib/livevoice';
 import { DEVICE_LABEL, type PersonaOption, type ThemeOption, type CoreState, type Ekran, type CurrencyCode, type Dashboard, type Device, type GreetingPeriod, type Health, type JarvisReply, type Sahne, type ServerEvent, type StoredMessage, type UiMode, type VoiceOption, type VoiceSel, type WakeConfig } from './lib/types';
@@ -884,7 +885,9 @@ export default function App() {
   const toggleMic = async () => {
     voice.unlock();
     // Canlı mod: tek dokunuşla açılır/kapanır; bu oturumda açılamadıysa normal kayıt
-    if ((canliMod && !liveFailedRef.current) || liveVoiceRef.current?.active) { toggleLive(); return; }
+    // Söze girme ile açılan kayıt canlı modu başlatmaz: doğrudan kayıt olur
+    const kesmeKaydi = kesmeTetikteRef.current;
+    if (!kesmeKaydi && ((canliMod && !liveFailedRef.current) || liveVoiceRef.current?.active)) { toggleLive(); return; }
     if (core === 'listening') { recRef.current?.stop(); return; }
     // Sohbet modu açıksa elle kayıt sürerken onun dinlemesi susar (tarayıcıda aynı anda tek ses tanıma)
     convRef.current?.suspend();
@@ -943,6 +946,8 @@ export default function App() {
           const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
           if (!text || (web && words(text) > words(web) * 2 + 5)) text = web || text;
           setInterim('');
+          // Söze girme kaydı Jarvis'in kendi sesini yakaladıysa (yankı) cevap verilmez
+          if (kesmeKaydi && text && isEcho(text, [preCaptionRef.current, liveRef.current?.scenes[sceneIdxRef.current]?.ses ?? ''].filter(Boolean))) { setCore('idle'); return; }
           if (text) submit(text);
           else {
             setCore('idle');
@@ -1183,6 +1188,68 @@ export default function App() {
     return () => { window.removeEventListener('pointerdown', unlock); c.stop(); if (convRef.current === c) convRef.current = null; };
   }, [convOn]);
   useEffect(() => { if (convRef.current) { convRef.current.bargeIn = convBarge; convRef.current.bareGreeting = convBare; } }, [convBarge, convBare]);
+
+  // ---------------------------------------------------------------- Söze girme (ses seviyesiyle kesme)
+  // Sohbet modunun kendi söze girmesi (Web Speech) açıkken o çalışır; bu dedektör yalnız sohbet modu kapalıyken ya da
+  // söze girme kapalıyken devreye girer. Jarvis konuşurken mikrofon yankı iptaliyle dinlenir; kullanıcının sesi
+  // sürekli eşiği aşarsa cevap susturulur ve kullanıcının sözü dinlenmeye alınır.
+  // Telefon ve tabletde varsayılan kapalı: mobil cihazlarda yankı iptali açık mikrofon çıkışı kısıp ahizeye yönlendirebilir
+  const [kesmeOn, setKesmeOn] = useState(() => convPref('kesme', !/iPad|iPhone|iPod|Android/i.test(navigator.userAgent)));
+  const [kesmeHas, setKesmeHas] = useState<Hassasiyet>(() => { try { const v = localStorage.getItem('jarvis.kesme.hassas'); return v === 'dusuk' || v === 'yuksek' ? v : 'orta'; } catch { return 'orta'; } });
+  const kesmeTetikRef = useRef<() => void>(() => {});
+  const kesmeTetikteRef = useRef(false);
+  kesmeTetikRef.current = () => { stopPlayback(); kesmeTetikteRef.current = true; try { void toggleMic(); } finally { kesmeTetikteRef.current = false; } };
+  // Canlı oturumda (Gemini Live) söze girmeyi o kendisi yapar: burada dinlenmez
+  const kesmeAktif = core === 'speaking' && kesmeOn && !(convOn && convBarge) && !liveVoiceRef.current?.active;
+  useEffect(() => {
+    if (!kesmeAktif) return;
+    let durdu = false;
+    let akis: MediaStream | null = null;
+    let ctx: AudioContext | null = null;
+    let zamanlayici: ReturnType<typeof setInterval> | null = null;
+    const temizle = () => {
+      durdu = true;
+      if (zamanlayici) clearInterval(zamanlayici);
+      akis?.getTracks().forEach(t => t.stop());
+      ctx?.close().catch(() => {});
+    };
+    const dedektor = new KesmeDedektoru({ hassasiyet: kesmeHas });
+    (async () => {
+      try {
+        // Yankı iptali açık: Jarvis'in kendi sesi mikrofona geri dönmesin. Otomatik kazanç kapalı: seviye ölçümü bozulmasın.
+        akis = await navigator.mediaDevices.getUserMedia({ audio: micConstraints({ echoCancellation: true, noiseSuppression: true, autoGainControl: false }) });
+        if (durdu) { temizle(); return; }
+        const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        ctx = new AC();
+        if (ctx.state !== 'running') await ctx.resume().catch(() => {});
+        const analiz = ctx.createAnalyser();
+        analiz.fftSize = 1024;
+        ctx.createMediaStreamSource(akis).connect(analiz);
+        const tampon = new Uint8Array(analiz.fftSize);
+        const rmsOf = (): number => {
+          analiz.getByteTimeDomainData(tampon);
+          let s = 0;
+          for (let i = 0; i < tampon.length; i++) { const v = (tampon[i] - 128) / 128; s += v * v; }
+          return Math.sqrt(s / tampon.length);
+        };
+        const t0 = performance.now();
+        zamanlayici = setInterval(() => {
+          // Bu cihazda ses çalmıyorsa (ör. tablet, Jarvis'in sesi başka cihazda) hiçbir şey ölçülmez: yankı yok
+          if (!voice.isPlaying()) { dedektor.reset(); return; }
+          // voice.level() 3,2 katıyla ölçeklenmiş bir değer: ham RMS'e yaklaşık çevrilir
+          const cikis = voice.level() / 3.2;
+          if (dedektor.feed(rmsOf(), cikis, performance.now() - t0)) {
+            temizle();
+            kesmeTetikRef.current();
+          }
+        }, 50);
+      } catch {
+        // Mikrofon yok ya da izin verilmedi: kesme olmaz, Jarvis cevabını bitirir
+        temizle();
+      }
+    })();
+    return temizle;
+  }, [kesmeAktif, kesmeHas]);
 
   // Jarvis konuşmayı bitirince: dinleme süresi yeniden başlar; araya giren soru cevaplandıysa devam önerisi
   const prevCore = useRef(core);
@@ -1753,6 +1820,21 @@ export default function App() {
                   <ExpenseSettings flash={flash} />
                   <TgChannelSettings flash={flash} />
                   <IndicatorSettings flash={flash} />
+                  <label>Söze girme (Jarvis konuşurken sesle kesme)</label>
+                  <p className="muted small">Jarvis konuşurken siz de konuşursanız cevabı susturur ve sizi dinler. Hoparlörden çıkan kendi sesi bunu tetiklemez. Sohbet modu açıkken onun kendi söze girmesi kullanılır.</p>
+                  <div className="seg">
+                    <button className={kesmeOn ? 'on' : ''} onClick={() => setKesmeOn(v => { saveConvPref('kesme', !v); return !v; })}>{kesmeOn ? '✅' : '⬜'} Konuşurken sesle kesebileyim</button>
+                  </div>
+                  {kesmeOn && (
+                    <div className="seg">
+                      {(['dusuk', 'orta', 'yuksek'] as const).map(h => (
+                        <button key={h} className={kesmeHas === h ? 'on' : ''} onClick={() => { setKesmeHas(h); try { localStorage.setItem('jarvis.kesme.hassas', h); } catch { /* yok say */ } }}>
+                          {h === 'dusuk' ? 'Düşük' : h === 'orta' ? 'Orta' : 'Yüksek'}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  {kesmeOn && <p className="muted small">{HASSASIYET_ETIKET[kesmeHas]}. Ortam gürültülüyse düşük, sesiniz çok kısıksa yüksek seçin.</p>}
                   <label>Sohbet modu (ChatGPT gibi sesli sohbet)</label>
                   {!convSupported ? <p className="muted small">Bu tarayıcıda sürekli dinleme yok. Bilgisayarda Chrome ya da Edge ile açın (iPhone Safari desteklemiyor).</p> : (
                     <>
