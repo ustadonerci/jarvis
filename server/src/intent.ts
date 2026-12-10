@@ -10,6 +10,7 @@ const fold = (s: string) => s.toLocaleLowerCase('tr')
 
 // Kelimeler Türkçe karakterleri sadeleştirilmiş hâliyle (ç→c, ş→s…) ve kök olarak yazılır
 const RULES: [Group, RegExp][] = [
+  ['gundem', /(haber|gundem|son dakika|manset)/],
   ['ekran', /(ekran|screenshot|ekran goruntu)/],
   ['ofis', /(ofis|word|excel|powerpoint|docx|xlsx|pptx|\bpdf\b|belge|tablo|sunum)/],
   ['finans', /(butce|harcama|masraf|gider)/],
